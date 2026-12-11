@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flightdesk</title>
+<meta name="description" content="A flight-information assistant for Indian airlines and airports. The language model asks the app to run search tools, and a live trace shows every step.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FFC72C'/%3E%3Cpath d='M7 19.5 25 8l-6 17-3.2-6.3L7 19.5Z' fill='%230F1B2D'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink: #0F1B2D;
+  --paper: #EDEFF2;
+  --card: #FFFFFF;
+  --signal: #FFC72C;
+  --signal-deep: #D99A00;
+  --board: #111924;
+  --flap: #1B2635;
+  --flap-ink: #FFD84D;
+  --line: #CFD5DD;
+  --soft: #F1F3F6;
+  --muted: #566275;
+  --ok: #188A52;
+  --err: #C93A3A;
+  --fw: 19px;
+  --fh: 30px;
+  --flap-size: 24px;
+  --shadow: 0 0 0 1px rgba(15, 27, 45, .07), 0 18px 36px -24px rgba(15, 27, 45, .45);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 16px/1.5 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+h1, h2, p { margin: 0; }
+code { font: 500 .88em 'JetBrains Mono', ui-monospace, monospace; background: rgba(15, 27, 45, .07); padding: 1px 6px; border-radius: 5px; }
+button, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.app { max-width: 1240px; margin: 0 auto; padding: 0 24px; height: 100vh; min-height: 700px; display: flex; flex-direction: column; }
+
+/* Header */
+.top { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font: 700 24px/1 'Barlow Condensed', sans-serif; letter-spacing: .01em; }
+.mark { width: 30px; height: 30px; display: block; }
+.top-right { display: flex; align-items: center; gap: 18px; }
+.src { color: var(--ink); font-weight: 500; text-underline-offset: 3px; }
+.mode { display: inline-flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px 5px 11px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.mode:hover { border-color: var(--ink); }
+.lamp { width: 9px; height: 9px; border-radius: 50%; background: #9AA5B5; flex: none; }
+.lamp.live, .lamp.ok { background: var(--ok); }
+.lamp.demo { background: var(--signal-deep); }
+.lamp.checking { background: var(--signal); animation: pulse 1s ease-in-out infinite; }
+.lamp.none { background: var(--err); }
+.lamp.idle { background: #5C6A7E; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* Intro */
+.intro { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px; align-items: end; padding: 6px 0 22px; }
+h1 { font: 600 clamp(32px, 4.1vw, 50px)/1.02 'Barlow Condensed', sans-serif; max-width: 24ch; }
+.intro p { color: var(--muted); max-width: 52ch; }
+
+/* Layout */
+.grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 24px; }
+.side { display: flex; flex-direction: column; gap: 24px; min-height: 0; }
+h2 { font: 600 22px/1.15 'Barlow Condensed', sans-serif; letter-spacing: .015em; }
+.note { color: var(--muted); font-size: 14px; }
+.ghost { background: none; border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; font-size: 14px; font-weight: 500; cursor: pointer; background: var(--card); }
+.ghost:hover { border-color: var(--ink); }
+
+/* Chat pass */
+.pass { position: relative; background: var(--card); border-radius: 18px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 0; }
+.pass-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 22px 16px; }
+.perf { position: relative; border-top: 2px dashed var(--line); }
+.perf::before, .perf::after { content: ""; position: absolute; top: -12px; width: 22px; height: 22px; border-radius: 50%; background: var(--paper); }
+.perf::before { left: -11px; }
+.perf::after { right: -11px; }
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+.msg { max-width: 84%; padding: 9px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.bot { align-self: flex-start; background: var(--soft); border-top-left-radius: 4px; }
+.msg.me { align-self: flex-end; background: var(--ink); color: #fff; border-top-right-radius: 4px; }
+.msg.err { align-self: flex-start; background: #FBECEC; color: #7B1F1F; border-top-left-radius: 4px; }
+.typing { display: inline-flex; gap: 5px; align-items: center; padding: 14px 16px; }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: bounce 1s ease-in-out infinite; }
+.typing i:nth-child(2) { animation-delay: .15s; }
+.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes bounce { 0%, 80%, 100% { transform: translateY(0); opacity: .45; } 40% { transform: translateY(-4px); opacity: 1; } }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.chip { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.chip:hover { border-color: var(--ink); background: #FFF6D8; }
+.composer { display: flex; gap: 10px; align-items: flex-end; padding: 14px 18px 18px; border-top: 1px solid var(--line); }
+.composer textarea { flex: 1; resize: none; max-height: 120px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; line-height: 1.4; }
+.composer textarea:focus { border-color: var(--ink); }
+.send { background: var(--signal); color: var(--ink); border: 0; border-radius: 12px; padding: 0 22px; height: 44px; font-weight: 600; cursor: pointer; }
+.send:hover:not(:disabled) { background: #FFB800; }
+.send:disabled { opacity: .5; cursor: default; }
+
+/* Fare board */
+.board { flex: none; background: var(--board); color: #fff; border-radius: 18px; padding: 18px 20px 12px; }
+.board-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.board-head span { color: #9AA8BC; font-size: 14px; }
+.row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 7px 0; border-top: 1px solid #1F2B3B; }
+.cell { display: flex; gap: 2px; }
+.flap { position: relative; display: block; width: var(--fw); height: var(--fh); background: var(--flap); border-radius: 3px; color: var(--flap-ink); font: 600 var(--flap-size)/var(--fh) 'Barlow Condensed', sans-serif; text-align: center; overflow: hidden; }
+.flap::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(0, 0, 0, .6); }
+.flap .ch { display: block; transform-origin: 50% 50%; }
+.flap.tick .ch { animation: flip .09s ease-out; }
+@keyframes flip { from { transform: scaleY(.15); } to { transform: scaleY(1); } }
+.status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #C3CCD9; min-width: 0; }
+
+/* Trace */
+.trace { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--card); border-radius: 18px; box-shadow: var(--shadow); }
+.trace-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 20px 14px; border-bottom: 1px solid var(--line); }
+.trace-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 20px 18px; }
+.empty { color: var(--muted); font-size: 15px; max-width: 42ch; }
+.turn + .turn { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.turn-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.turn-title { font-weight: 600; font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-meta { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.tag { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #FFF1C2; color: #6B4B00; font-size: 12px; font-weight: 600; }
+.step { position: relative; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 12px; padding: 6px 0 8px; }
+.step:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 22px; bottom: -4px; width: 2px; background: var(--line); }
+.step.enter { animation: enter .18s ease-out; }
+@keyframes enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; background: var(--line); }
+.dot.model { background: var(--ink); }
+.dot.ok { background: var(--ok); }
+.dot.err { background: var(--err); }
+.step-title { font-weight: 600; font-size: 15px; }
+.code { margin-top: 4px; padding: 5px 9px; background: var(--soft); border-radius: 6px; font: 400 12.5px/1.5 'JetBrains Mono', ui-monospace, monospace; overflow-wrap: anywhere; }
+.code.bad { background: #FBECEC; color: #7B1F1F; }
+.fine { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.ms { color: var(--muted); font-size: 13px; padding-top: 2px; white-space: nowrap; }
+
+.foot { padding: 14px 0 18px; color: var(--muted); font-size: 14px; }
+
+@media (max-width: 960px) {
+  :root { --fw: 15px; --fh: 25px; --flap-size: 20px; }
+  .app { height: auto; min-height: 0; padding: 0 16px; }
+  .intro { grid-template-columns: 1fr; gap: 10px; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .side { display: contents; }
+  .board { min-width: 0; overflow: hidden; }
+  .board { order: 0; }
+  .pass { order: 1; height: 72vh; min-height: 520px; }
+  .trace { order: 2; height: 420px; }
+  .top-right { gap: 12px; }
+  .src { display: none; }
+  .row { gap: 10px; }
+  .msg { max-width: 92%; }
+}
+@media (max-width: 480px) {
+  :root { --fw: 12px; --fh: 22px; --flap-size: 17px; }
+  .cell { gap: 1px; }
+  .board { padding: 16px 14px 10px; }
+  .status-text { display: none; }
+  .board-head span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <a class="brand" href="./" aria-label="Flightdesk home">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#FFC72C"/><path d="M7 19.5 25 8l-6 17-3.2-6.3L7 19.5Z" fill="#0F1B2D"/></svg>
+      <span>Flightdesk</span>
+    </a>
+    <div class="top-right">
+      <button class="mode" id="mode" type="button" aria-live="polite" title="Check the connection again">
+        <span class="lamp checking" id="modeLamp"></span><span id="modeLabel">Connecting</span>
+      </button>
+      <!-- Replace with the link to your repository -->
+      <a class="src" href="https://github.com/anuj2shukla" target="_blank" rel="noopener">View source</a>
+    </div>
+  </header>
+
+  <section class="intro">
+    <h1>Ask about a fare. See the tool call behind the answer.</h1>
+    <p>A flight-information assistant for Indian airlines and airports. The language model can't look up fares itself, so it asks the app to run tools such as <code>search_flights</code>. The board and the trace show each step as it happens.</p>
+  </section>
+
+  <main class="grid">
+    <section class="pass" aria-labelledby="chatTitle">
+      <div class="pass-head">
+        <div>
+          <h2 id="chatTitle">Fare assistant</h2>
+          <p class="note" id="modeNote">Looking for the backend.</p>
+        </div>
+        <button type="button" class="ghost" id="newChat">New chat</button>
+      </div>
+      <div class="perf" aria-hidden="true"></div>
+      <div class="log" id="log" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <form class="composer" id="composer">
+        <label class="sr" for="input">Message</label>
+        <textarea id="input" rows="1" maxlength="1000" placeholder="Ask about flights, airlines or airports" autocomplete="off"></textarea>
+        <button type="submit" class="send" id="send">Send</button>
+      </form>
+    </section>
+
+    <div class="side">
+      <section class="board" aria-labelledby="boardTitle">
+        <div class="board-head">
+          <h2 id="boardTitle">Fare board</h2>
+          <span>Lowest one-way fare in INR for each route searched</span>
+        </div>
+        <div id="rows"></div>
+      </section>
+
+      <section class="trace" aria-labelledby="traceTitle">
+        <div class="trace-head">
+          <div>
+            <h2 id="traceTitle">Tool-call trace</h2>
+            <p class="note">What the model asked for and what the app returned</p>
+          </div>
+          <button type="button" class="ghost" id="clearTrace">Clear</button>
+        </div>
+        <div class="trace-body" id="trace"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="foot">Built with OpenAI function calling, Flask and plain JavaScript.</footer>
+</div>
+<noscript>Flightdesk needs JavaScript to run.</noscript>
+
+<script src="preview-data.js"></script>
+<script src="preview-engine.js"></script>
+<script>
+(() => {
+'use strict';
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sleep = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms));
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+const FD = window.FlightdeskPreview;
+const FALLBACK_ROUTES = [['DEL', 'BOM'], ['BLR', 'HYD'], ['DEL', 'BLR'], ['BOM', 'GOI']];
+const BOARD_ROUTES = (FD ? FD.routes().map(r => [r.from_code, r.to_code]) : FALLBACK_ROUTES).slice(0, 4).map(r => r.join('-'));
+const CHIPS = [
+  { label: 'Delhi to Mumbai', text: 'Flights from Delhi to Mumbai tomorrow' },
+  { label: 'Chennai to Kochi', text: 'Which is the cheapest flight from Chennai to Kochi?' },
+  { label: 'IndiGo vs Air India', text: 'Compare baggage rules for IndiGo and Air India' },
+  { label: 'Getting to Bengaluru airport', text: 'How do I get to Bengaluru airport?' }
+];
+
+const state = { mode: 'checking', model: '', history: [], busy: false, rows: new Map(), boardCities: BOARD_ROUTES };
+
+const logEl = $('log'), input = $('input'), sendBtn = $('send'), composer = $('composer');
+const traceEl = $('trace'), rowsEl = $('rows');
+
+/* ---------- Split-flap display ---------- */
+const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+const rnd = () => CHARS[Math.floor(Math.random() * CHARS.length)];
+
+class FlapGroup {
+  constructor(len) {
+    this.el = el('div', 'cell');
+    this.el.setAttribute('aria-hidden', 'true');
+    this.flaps = Array.from({ length: len }, () => {
+      const f = el('span', 'flap');
+      f.appendChild(el('span', 'ch', '\u00a0'));
+      this.el.appendChild(f);
+      return f;
+    });
+  }
+  put(f, ch) {
+    f.firstChild.textContent = ch === ' ' ? '\u00a0' : ch;
+    if (!reduce) { f.classList.remove('tick'); void f.offsetWidth; f.classList.add('tick'); }
+  }
+  stop() { this.flaps.forEach(f => clearInterval(f._t)); }
+  spin() {
+    this.stop();
+    if (reduce) return;
+    this.flaps.forEach((f, i) => { f._t = setInterval(() => this.put(f, rnd()), 80 + i * 12); });
+  }
+  set(text, animate = true, align = 'left') {
+    this.stop();
+    const n = this.flaps.length;
+    let t = String(text).toUpperCase().slice(0, n);
+    t = align === 'right' ? t.padStart(n, ' ') : t.padEnd(n, ' ');
+    this.flaps.forEach((f, i) => {
+      if (!animate || reduce) { this.put(f, t[i]); return; }
+      let left = 5 + i * 3;
+      f._t = setInterval(() => {
+        if (--left <= 0) { clearInterval(f._t); this.put(f, t[i]); }
+        else this.put(f, rnd());
+      }, 45);
+    });
+  }
+}
+
+/* ---------- Fare board ---------- */
+const STATUS = {
+  idle: { text: 'Standby', lamp: 'idle' },
+  checking: { text: 'Checking', lamp: 'checking' },
+  ok: { text: 'Lowest fare', lamp: 'ok' },
+  none: { text: 'No flights', lamp: 'none' }
+};
+
+function addRow(city, animate) {
+  const key = city.toLowerCase();
+  if (state.rows.has(key)) return state.rows.get(key);
+  if (state.rows.size >= 6) {
+    const oldest = state.rows.keys().next().value;
+    state.rows.get(oldest).el.remove();
+    state.rows.delete(oldest);
+  }
+  const rowEl = el('div', 'row');
+  const dest = new FlapGroup(8), fare = new FlapGroup(6);
+  const status = el('div', 'status');
+  const lamp = el('span', 'lamp idle');
+  const label = el('span', 'status-text', STATUS.idle.text);
+  const sr = el('span', 'sr');
+  status.append(lamp, label);
+  rowEl.append(dest.el, fare.el, status, sr);
+  rowsEl.appendChild(rowEl);
+  dest.set(city, animate);
+  fare.set('', false);
+  const row = { key, city, el: rowEl, dest, fare, lamp, label, sr, fareText: '' };
+  state.rows.set(key, row);
+  sr.textContent = `${city}: ${STATUS.idle.text}`;
+  return row;
+}
+
+function setRow(row, status, price) {
+  const s = STATUS[status];
+  row.lamp.className = 'lamp ' + s.lamp;
+  row.label.textContent = s.text;
+  if (status === 'checking') row.fare.spin();
+  else if (status === 'ok') row.fare.set(price, true, 'right');
+  else if (status === 'none') row.fare.set('N/A', true, 'right');
+  row.sr.textContent = `${row.city}: ${s.text}${price ? ', ' + price : ''}`;
+}
+
+function resetBoard(cities, animate) {
+  rowsEl.replaceChildren();
+  state.rows.clear();
+  cities.forEach((c, i) => {
+    if (animate && !reduce) setTimeout(() => addRow(c, true), i * 140);
+    else addRow(c, false);
+  });
+}
+
+/* Only flight searches reach the board; airline and airport lookups show in the trace. */
+function boardCall(ev) {
+  if (ev.name !== 'search_flights') return;
+  let r = null;
+  try { r = JSON.parse(ev.result); } catch (_) { /* not JSON */ }
+  const a = ev.arguments || {};
+  const label = (r && r.route_label) || `${String(a.origin || '?').slice(0, 3)}-${String(a.destination || '?').slice(0, 3)}`.toUpperCase();
+  const row = addRow(label, true);
+  setRow(row, 'checking');
+  setTimeout(() => {
+    if (r && Array.isArray(r.flights) && r.flights.length) setRow(row, 'ok', Number(r.lowest_fare_inr).toLocaleString('en-IN'));
+    else setRow(row, 'none');
+  }, reduce ? 0 : 650);
+}
+
+/* ---------- Trace panel ---------- */
+const fmtMs = ms => ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : ms < 10 ? ms.toFixed(1) + ' ms' : Math.round(ms) + ' ms';
+const truncate = (s, n) => s.length > n ? s.slice(0, n - 1) + '\u2026' : s;
+const argsToString = a => Object.entries(a || {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ');
+
+function showTraceEmpty() {
+  traceEl.replaceChildren(el('p', 'empty', 'Nothing yet. Send a message and each model call and tool call will show up here.'));
+}
+
+function newTurn(userText, simulated) {
+  const empty = traceEl.querySelector('.empty');
+  if (empty) empty.remove();
+  const turn = el('div', 'turn');
+  const head = el('div', 'turn-head');
+  const title = el('div', 'turn-title', '\u201c' + truncate(userText, 56) + '\u201d');
+  if (simulated) title.appendChild(el('span', 'tag', 'simulated'));
+  const meta = el('div', 'turn-meta', '');
+  head.append(title, meta);
+  const steps = el('div', 'steps');
+  turn.append(head, steps);
+  traceEl.appendChild(turn);
+  traceEl.scrollTop = traceEl.scrollHeight;
+  return { steps, meta };
+}
+
+function addStep(parent, ev) {
+  const s = el('div', 'step' + (reduce ? '' : ' enter'));
+  const dot = el('span', 'dot');
+  const body = el('div');
+  const title = el('div', 'step-title');
+  if (ev.type === 'model_call') {
+    dot.classList.add('model');
+    title.textContent = ev.round > 1 ? `Model call, round ${ev.round}` : 'Model call';
+    body.append(title, el('div', 'code', `finish_reason: "${ev.finish_reason}"`));
+    const tools = (ev.tools || []).join(', ');
+    body.appendChild(el('div', 'fine', `${ev.messages} messages sent${tools ? ', tools: ' + tools : ''}`));
+  } else {
+    dot.classList.add(ev.error ? 'err' : 'ok');
+    title.textContent = `Tool call: ${ev.name}`;
+    body.append(title,
+      el('div', 'code', `${ev.name}(${argsToString(ev.arguments)})`),
+      el('div', 'code' + (ev.error ? ' bad' : ''), `returned ${truncate(String(ev.result), 240)}`));
+    if (ev.id) body.appendChild(el('div', 'fine', ev.id));
+  }
+  s.append(dot, body, el('span', 'ms', fmtMs(ev.ms || 0)));
+  parent.appendChild(s);
+  traceEl.scrollTop = traceEl.scrollHeight;
+}
+
+async function playTrace(userText, data) {
+  const t = newTurn(userText, data.simulated);
+  let total = 0;
+  for (const ev of data.trace) {
+    total += ev.ms || 0;
+    if (ev.type === 'tool_call') boardCall(ev);
+    addStep(t.steps, ev);
+    await sleep(260);
+  }
+  t.meta.textContent = fmtMs(total) + ' total';
+  await sleep(400);
+}
+
+/* ---------- Chat ---------- */
+function scrollLog() {
+  logEl.scrollTo({ top: logEl.scrollHeight, behavior: reduce ? 'auto' : 'smooth' });
+}
+function addMsg(kind, text) {
+  const d = el('div', 'msg ' + kind, text);
+  logEl.appendChild(d);
+  scrollLog();
+  return d;
+}
+let typingEl = null;
+function showTyping() {
+  typingEl = el('div', 'msg bot typing');
+  typingEl.append(el('span', 'sr', 'The assistant is typing'), el('i'), el('i'), el('i'));
+  logEl.appendChild(typingEl);
+  scrollLog();
+}
+function hideTyping() { if (typingEl) { typingEl.remove(); typingEl = null; } }
+
+function greet() {
+  logEl.replaceChildren();
+  addMsg('bot', 'Hi, I\u2019m the Flightdesk assistant. Ask about flights, airlines or airports in India and I will look it up.');
+  const wrap = el('div', 'chips');
+  CHIPS.forEach(c => {
+    const b = el('button', 'chip', c.label);
+    b.type = 'button';
+    b.addEventListener('click', () => send(c.text));
+    wrap.appendChild(b);
+  });
+  logEl.appendChild(wrap);
+}
+
+async function callBackend(text) {
+  const res = await fetch('api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: text, history: state.history.slice(-20) })
+  });
+  let data = null;
+  try { data = await res.json(); } catch (_) { /* not JSON */ }
+  if (!res.ok) throw new Error((data && data.error) || `The server answered with status ${res.status}.`);
+  if (!data || typeof data.reply !== 'string' || !Array.isArray(data.trace)) throw new Error('The server sent a reply in an unexpected format.');
+  return data;
+}
+
+async function send(text) {
+  text = (text || '').trim();
+  if (state.busy || !text) return;
+  state.busy = true;
+  sendBtn.disabled = true;
+  const chips = logEl.querySelector('.chips');
+  if (chips) chips.remove();
+  addMsg('me', text);
+  showTyping();
+  try {
+    const data = state.mode === 'live' ? await callBackend(text) : await mockChat(text);
+    await playTrace(text, data);
+    hideTyping();
+    addMsg('bot', data.reply || 'I couldn\u2019t find an answer to that.');
+    state.history.push({ role: 'user', content: text }, { role: 'assistant', content: data.reply });
+  } catch (err) {
+    hideTyping();
+    addMsg('err', `Couldn\u2019t get a reply: ${err.message} Check the terminal running app.py, then send the message again.`);
+  } finally {
+    state.busy = false;
+    sendBtn.disabled = false;
+    input.focus();
+  }
+}
+
+/* ---------- Preview mode (no backend running) ---------- */
+function mockChat(message) {
+  return new Promise((resolve, reject) => setTimeout(() => {
+    if (!FD) { reject(new Error('Preview data did not load. Keep preview-data.js and preview-engine.js next to this page.')); return; }
+    resolve(FD.chat(message, state.history.length));
+  }, 350));
+}
+
+/* ---------- Connection ---------- */
+function setMode(mode, info) {
+  state.mode = mode;
+  const lamp = $('modeLamp');
+  lamp.className = 'lamp ' + mode;
+  if (mode === 'live') {
+    $('modeLabel').textContent = info && info.model ? 'Live: ' + info.model : 'Live';
+    $('modeNote').textContent = 'Connected to the model through your Flask backend.';
+  } else if (mode === 'demo') {
+    $('modeLabel').textContent = 'Demo mode';
+    $('modeNote').textContent = 'No backend found. Replies are simulated in your browser. Run app.py to use a real model.';
+  } else {
+    $('modeLabel').textContent = 'Connecting';
+    $('modeNote').textContent = 'Looking for the backend.';
+  }
+}
+
+async function detect() {
+  setMode('checking');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 1500);
+  try {
+    const res = await fetch('api/health', { cache: 'no-store', signal: ctl.signal });
+    if (!res.ok) throw new Error('no backend');
+    const info = await res.json();
+    if (info.status !== 'ok') throw new Error('unexpected health response');
+    state.model = info.model || '';
+    const routes = Array.isArray(info.popular_routes) ? info.popular_routes.filter(r => r && r.from_code && r.to_code) : [];
+    if (routes.length && !state.history.length && !traceEl.querySelector('.turn')) {
+      state.boardCities = routes.slice(0, 4).map(r => `${r.from_code}-${r.to_code}`);
+      resetBoard(state.boardCities, false);
+    }
+    setMode('live', info);
+  } catch (_) {
+    setMode('demo');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* ---------- Wiring ---------- */
+input.addEventListener('input', () => {
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+});
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); composer.requestSubmit(); }
+});
+composer.addEventListener('submit', e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text || state.busy) return;
+  input.value = '';
+  input.style.height = 'auto';
+  send(text);
+});
+$('newChat').addEventListener('click', () => {
+  if (state.busy) return;
+  state.history = [];
+  greet();
+  showTraceEmpty();
+  resetBoard(state.boardCities, true);
+});
+$('clearTrace').addEventListener('click', showTraceEmpty);
+$('mode').addEventListener('click', () => { if (!state.busy) detect(); });
+
+greet();
+showTraceEmpty();
+resetBoard(state.boardCities, true);
+detect();
+})();
+</script>
+</body>
+</html>
